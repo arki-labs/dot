@@ -1,6 +1,6 @@
 /** Shared plumbing for the `dot env` commands: which file, which root, what git tracks. */
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -54,40 +54,60 @@ export function trackedKeyFiles(root) {
     return answer.ok ? { ok: true, value: answer.value.filter(file => path.basename(file).startsWith('.env.keys')) } : answer;
 }
 /**
- * The env schema of the app in `cwd`, merged across every `defineEnv` export of its env module
- * (`--schema`, else `src/env.ts`, else `env.ts`). A module that fails to import (Node without
- * TypeScript support, a broken import) is reported in `problem`, never thrown and never silent.
+ * The env modules to read. `--schema` wins, then the app's own `src/env.ts` or `env.ts`. Without
+ * one, every `<layer>/src/env.ts` one folder down: an app whose env files sit at its root and whose
+ * layers (`backend/`, `start/`, `worker/`) each declare part of the schema.
+ */
+function schemaModules(cwd, schema) {
+    if (schema !== undefined)
+        return [path.resolve(cwd, schema)];
+    const own = ['src/env.ts', 'env.ts'].map(file => path.join(cwd, file)).find(file => existsSync(file));
+    if (own !== undefined)
+        return [own];
+    const layers = readdirSync(cwd, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules')
+        .map(entry => path.join(cwd, entry.name, 'src', 'env.ts'))
+        .filter(file => existsSync(file));
+    layers.sort();
+    return layers;
+}
+/**
+ * The env schema of the app in `cwd`, merged across every `defineEnv` export of its env modules
+ * (see `schemaModules`). A module that fails to import (Node without TypeScript support, a broken
+ * import) is reported in `problem`, never thrown and never silent; the other modules still count.
  */
 export async function loadDescription(cwd, schema) {
-    const candidates = schema === undefined ? ['src/env.ts', 'env.ts'].map(file => path.join(cwd, file)) : [path.resolve(cwd, schema)];
-    const module = candidates.find(file => existsSync(file));
-    if (module === undefined)
+    const modules = schemaModules(cwd, schema).filter(file => existsSync(file));
+    if (modules.length === 0)
         return { description: undefined };
     // Only the declaration is read, never a value, and the files are not loaded yet. An env built by
     // `defineEnv` validates the first time anything touches it (even listing its keys), so the switch
     // stays on until the scan is done.
     const skip = process.env.SKIP_ENV_VALIDATION;
     process.env.SKIP_ENV_VALIDATION = '1';
+    const keys = new Map();
+    const problems = [];
     try {
-        let loaded;
-        try {
-            loaded = await import(pathToFileURL(module).href);
-        }
-        catch (error) {
-            const reason = error instanceof Error ? error.message : 'import failed';
-            return { description: undefined, problem: `cannot import ${path.relative(cwd, module)} (${reason}); run \`dot\` under Bun (\`bun --bun dot env ...\`) to read secret() keys` };
-        }
-        if (!is(loaded, z.record(z.string(), z.unknown())))
-            return { description: undefined };
-        const keys = new Map();
-        // `is` narrows the export itself: the description is keyed by the env object, and a parsed copy would miss it.
-        for (const value of Object.values(loaded)) {
-            if (!is(value, z.object({}).loose()))
+        for (const module of modules) {
+            let loaded;
+            try {
+                loaded = await import(pathToFileURL(module).href);
+            }
+            catch (error) {
+                const reason = error instanceof Error ? error.message : 'import failed';
+                problems.push(`cannot import ${path.relative(cwd, module)} (${reason})`);
                 continue;
-            for (const key of describeEnv(value)?.keys ?? [])
-                keys.set(key.key, key);
+            }
+            if (!is(loaded, z.record(z.string(), z.unknown())))
+                continue;
+            // `is` narrows the export itself: the description is keyed by the env object, and a parsed copy would miss it.
+            for (const value of Object.values(loaded)) {
+                if (!is(value, z.object({}).loose()))
+                    continue;
+                for (const key of describeEnv(value)?.keys ?? [])
+                    keys.set(key.key, key);
+            }
         }
-        return { description: keys.size === 0 ? undefined : { keys: [...keys.values()] } };
     }
     finally {
         if (skip === undefined)
@@ -95,6 +115,10 @@ export async function loadDescription(cwd, schema) {
         else
             process.env.SKIP_ENV_VALIDATION = skip;
     }
+    const description = keys.size === 0 ? undefined : { keys: [...keys.values()] };
+    if (problems.length === 0)
+        return { description };
+    return { description, problem: `${problems.join('; ')}; run \`dot\` under Bun (\`bun --bun dot env ...\`) to read secret() keys` };
 }
 /** The shape of a value, safe to print: `hex`, `base64`, `url`, `number`, `text`. */
 export function charClass(value) {

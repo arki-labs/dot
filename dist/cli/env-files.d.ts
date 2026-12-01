@@ -45,9 +45,9 @@ export type SchemaAnswer = {
     readonly problem?: string;
 };
 /**
- * The env schema of the app in `cwd`, merged across every `defineEnv` export of its env module
- * (`--schema`, else `src/env.ts`, else `env.ts`). A module that fails to import (Node without
- * TypeScript support, a broken import) is reported in `problem`, never thrown and never silent.
+ * The env schema of the app in `cwd`, merged across every `defineEnv` export of its env modules
+ * (see `schemaModules`). A module that fails to import (Node without TypeScript support, a broken
+ * import) is reported in `problem`, never thrown and never silent; the other modules still count.
  */
 export declare function loadDescription(cwd: string, schema?: string): Promise<SchemaAnswer>;
 /** The shape of a value, safe to print: `hex`, `base64`, `url`, `number`, `text`. */

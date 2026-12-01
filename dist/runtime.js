@@ -22,6 +22,10 @@ export const RuntimeReleaseFailed = defineFailure('dot.runtime_release_failed', 
     remediation: 'Resolve the disposal failure before starting another owner of the resources.',
 });
 const DISPOSING_KEY = 'arki.appRuntime.disposing';
+/** The live runtimes of this process, by `owner`. */
+function liveOwners() {
+    return (globalThis.__arkiAppRuntimeOwners ??= new Map());
+}
 function failed(value) {
     return isFailure(value);
 }
@@ -63,12 +67,18 @@ async function disposeOwned(dispose) {
  * export const getApp = runtime.get;
  */
 export function createAppRuntime(app, options = {}) {
-    const { hot, onStarted, eager = false } = options;
-    const previousGone = previousDisposal(hot?.data[DISPOSING_KEY]);
+    const { hot, onStarted, eager = false, owner } = options;
+    // The owner's live runtime is always the newest one, so it wins over `hot.data`, which only a
+    // hot update that ran `hot.dispose` fills. When both ran, `release` hands back the same promise.
+    const replacedOwner = owner === undefined ? undefined : liveOwners().get(owner);
+    const previousGone = previousDisposal(replacedOwner === undefined ? hot?.data[DISPOSING_KEY] : replacedOwner());
+    if (owner !== undefined)
+        liveOwners().set(owner, release);
     let running;
     let unhookSignals;
     let replaced = false;
     let releaseFailure;
+    let releasing;
     async function start() {
         const previous = await previousGone;
         if (previous !== undefined)
@@ -108,7 +118,13 @@ export function createAppRuntime(app, options = {}) {
         }
         return started;
     }
-    hot?.dispose(data => {
+    /**
+     * Marks this runtime replaced and disposes its app. Called by `hot.dispose`, or by the next
+     * runtime of the same owner; the second call gets the first call's promise.
+     */
+    function release() {
+        if (releasing !== undefined)
+            return releasing;
         replaced = true;
         const current = running;
         running = undefined;
@@ -116,7 +132,7 @@ export function createAppRuntime(app, options = {}) {
         unhookSignals = undefined;
         // This promise always resolves, so HMR without a replacement module cannot
         // leave an unobserved rejection. The next module validates its outcome.
-        data[DISPOSING_KEY] = (async () => {
+        releasing = (async () => {
             const previous = await previousGone;
             if (previous !== undefined)
                 return previous;
@@ -129,6 +145,10 @@ export function createAppRuntime(app, options = {}) {
                 return releaseFailure;
             return disposeOwned(() => started.dispose());
         })();
+        return releasing;
+    }
+    hot?.dispose(data => {
+        data[DISPOSING_KEY] = release();
     });
     function get() {
         if (replaced)

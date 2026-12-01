@@ -1,4 +1,4 @@
-Read-only mirror of `@arki/dot` v0.11.0. Source and issues: arki-labs/arki. Docs: https://arki.dev/packages/dot. Published 2026-11-23 with provenance https://www.npmjs.com/package/@arki/dot/v/0.11.0#provenance.
+Read-only mirror of `@arki/dot` v0.11.1. Source and issues: arki-labs/arki. Docs: https://arki.dev/packages/dot. Published 2026-12-01 with provenance https://www.npmjs.com/package/@arki/dot/v/0.11.1#provenance.
 
 # @arki/dot
 

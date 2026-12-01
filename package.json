@@ -1,6 +1,6 @@
 {
   "name": "@arki/dot",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "TypeScript-first application composition framework for the ARKI package family — lifecycle-aware plugins, deterministic boot order, manifest/diagnostics envelopes, and an agent-native CLI. A DOT app is the sum of its plugins.",
   "license": "MIT",
   "repository": {
@@ -104,6 +104,7 @@
     "src/**",
     "!src/**/*.test.*",
     "!src/**/*.spec.*",
+    "!src/**/*.test-d.ts",
     "!src/**/tests/**",
     "!src/**/test/**",
     "!src/**/__tests__/**",
@@ -121,19 +122,19 @@
     "dot": "./bin/dot.js"
   },
   "dependencies": {
-    "@arki/async": "0.3.1",
-    "@arki/cli": "0.2.1",
-    "@arki/clock": "0.2.1",
-    "@arki/contracts": "0.4.2",
-    "@arki/env": "0.2.1",
-    "@arki/failure": "0.4.0",
+    "@arki/async": "0.3.2",
+    "@arki/cli": "0.2.2",
+    "@arki/clock": "0.2.3",
+    "@arki/contracts": "0.4.4",
+    "@arki/env": "0.2.2",
+    "@arki/failure": "0.4.2",
     "@arki/log": "0.4.1",
-    "@arki/schema": "0.3.1",
+    "@arki/schema": "0.3.3",
     "@opentelemetry/api": "^1.9.1",
     "zod": "4.6.5"
   },
   "peerDependencies": {
-    "@orpc/server": "^1.15.5",
+    "@orpc/server": "^1.16.5",
     "vite": "^7 || ^8"
   },
   "peerDependenciesMeta": {
